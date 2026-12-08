@@ -19,7 +19,7 @@ npm install
 npm start
 ```
 
-O app usa `http://10.0.2.2:3333` por padrão no emulador Android. Configure `EXPO_PUBLIC_API_URL` no ambiente antes de iniciar para usar outra URL, por exemplo o IP local da máquina ao testar em um aparelho físico:
+O app usa `https://patrimonium-api.vercel.app` por padrão; as rotas da API são acessadas sob `/api/v1`. Configure `EXPO_PUBLIC_API_URL` no ambiente para apontar para uma API local, por exemplo ao testar em um aparelho físico:
 
 ```powershell
 $env:EXPO_PUBLIC_API_URL = "http://192.168.1.10:3333"

@@ -1,12 +1,10 @@
 import Constants from "expo-constants";
-import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 
 const SESSION_KEY = "patrimonium-session";
 const configuredApiUrl =
   process.env.EXPO_PUBLIC_API_URL ?? Constants.expoConfig?.extra?.apiUrl;
-const defaultApiUrl =
-  Platform.OS === "android" ? "http://10.0.2.2:3333" : "http://localhost:3333";
+const defaultApiUrl = "https://patrimonium-api.vercel.app";
 const API_URL = (configuredApiUrl || defaultApiUrl).replace(/\/+$/, "");
 
 export function getSocketUrl(): string {
