@@ -3,6 +3,9 @@ import { Alert } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SessionProvider } from "@/store/SessionProvider";
+import { RealtimeSyncProvider } from "@/store/RealtimeSyncProvider";
+import { BiometricLockProvider } from "@/store/BiometricLockProvider";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
 import AppNavigation from "@/navigation";
 import * as Updates from "expo-updates";
@@ -59,7 +62,13 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider>
-          <AppContent />
+          <SessionProvider>
+            <RealtimeSyncProvider>
+              <BiometricLockProvider>
+                <AppContent />
+              </BiometricLockProvider>
+            </RealtimeSyncProvider>
+          </SessionProvider>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

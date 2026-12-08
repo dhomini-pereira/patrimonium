@@ -1,275 +1,240 @@
-import { Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from "expo-constants";
+import { Platform } from "react-native";
+import * as SecureStore from "expo-secure-store";
 
-const DEV_HOST = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
-const BASE_URL = __DEV__
-  ? `http://${DEV_HOST}:3333`
-  : 'https://patrimonium-api.vercel.app';
+const SESSION_KEY = "patrimonium-session";
+const configuredApiUrl =
+  process.env.EXPO_PUBLIC_API_URL ?? Constants.expoConfig?.extra?.apiUrl;
+const defaultApiUrl =
+  Platform.OS === "android" ? "http://10.0.2.2:3333" : "http://localhost:3333";
+const API_URL = (configuredApiUrl || defaultApiUrl).replace(/\/+$/, "");
 
-const TOKEN_KEY = 'finance-tokens';
+export function getSocketUrl(): string {
+  return process.env.EXPO_PUBLIC_SOCKET_URL ?? API_URL;
+}
 
-interface Tokens {
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+}
+
+export interface StoredSession {
+  user: User;
+  familyId: string;
   accessToken: string;
   refreshToken: string;
+  needsFamilySetup: boolean;
 }
 
-let tokens: Tokens | null = null;
-let refreshPromise: Promise<Tokens | null> | null = null;
-
-export async function loadTokens(): Promise<Tokens | null> {
-  if (tokens) return tokens;
-  try {
-    const raw = await AsyncStorage.getItem(TOKEN_KEY);
-    if (raw) {
-      tokens = JSON.parse(raw);
-      return tokens;
-    }
-  } catch {}
-  return null;
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
 }
 
-export async function saveTokens(t: Tokens): Promise<void> {
-  tokens = t;
-  await AsyncStorage.setItem(TOKEN_KEY, JSON.stringify(t));
-}
-
-export async function clearTokens(): Promise<void> {
-  tokens = null;
-  await AsyncStorage.removeItem(TOKEN_KEY);
-}
-
-async function refreshAuth(): Promise<Tokens | null> {
-  const current = await loadTokens();
-  if (!current?.refreshToken) return null;
+async function readSession(): Promise<StoredSession | null> {
+  const raw = await SecureStore.getItemAsync(SESSION_KEY);
+  if (!raw) return null;
 
   try {
-    const res = await fetch(`${BASE_URL}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: current.refreshToken }),
-    });
-
-    if (!res.ok) {
-      await clearTokens();
-      return null;
-    }
-
-    const data = await res.json();
-    const newTokens: Tokens = {
-      accessToken: data.accessToken,
-      refreshToken: data.refreshToken,
-    };
-    await saveTokens(newTokens);
-    return newTokens;
+    return JSON.parse(raw) as StoredSession;
   } catch {
-    await clearTokens();
+    await SecureStore.deleteItemAsync(SESSION_KEY);
     return null;
   }
 }
 
-async function getValidToken(): Promise<string | null> {
-  let current = await loadTokens();
-  if (!current) return null;
-  return current.accessToken;
+export async function saveSession(session: StoredSession): Promise<void> {
+  await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(session));
 }
 
-async function request<T = any>(
+export async function clearSession(): Promise<void> {
+  await SecureStore.deleteItemAsync(SESSION_KEY);
+}
+
+let sessionExpiredHandler: (() => void) | null = null;
+
+export function setSessionExpiredHandler(handler: (() => void) | null): void {
+  sessionExpiredHandler = handler;
+}
+
+async function expireSession(): Promise<void> {
+  try {
+    await clearSession();
+  } finally {
+    sessionExpiredHandler?.();
+  }
+}
+
+async function parseResponse<T>(response: Response): Promise<T> {
+  if (response.status === 204) return undefined as T;
+
+  const responseText = await response.text();
+  let payload: unknown;
+  try {
+    payload = responseText ? JSON.parse(responseText) : undefined;
+  } catch {
+    throw new ApiError("A API retornou uma resposta inválida.", response.status);
+  }
+
+  if (!response.ok) {
+    const body = payload as
+      | { error?: { code?: string; message?: string }; message?: string }
+      | undefined;
+    throw new ApiError(
+      body?.error?.message ??
+        body?.message ??
+        "Não foi possível concluir a solicitação.",
+      response.status,
+      body?.error?.code,
+    );
+  }
+  return payload as T;
+}
+
+async function fetchApi(
   path: string,
-  options: RequestInit = {},
-): Promise<T> {
-  const token = await getValidToken();
+  init: RequestInit,
+  accessToken?: string,
+): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (init.body) headers.set("Content-Type", "application/json");
+  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
 
-  const headers: Record<string, string> = {
-    ...(options.headers as Record<string, string> || {}),
-  };
-  if (options.body) {
-    headers['Content-Type'] = 'application/json';
-  }
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
-  let res = await fetch(`${BASE_URL}${path}`, { ...options, headers });
-
-  if (res.status === 401 && token) {
-    if (!refreshPromise) {
-      refreshPromise = refreshAuth();
+  try {
+    return await fetch(`${API_URL}${path}`, { ...init, headers });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new ApiError(
+        `Não foi possível conectar à API (${API_URL}). Verifique o endereço e a rede.`,
+      );
     }
-    const newTokens = await refreshPromise;
-    refreshPromise = null;
-
-    if (newTokens) {
-      headers['Authorization'] = `Bearer ${newTokens.accessToken}`;
-      res = await fetch(`${BASE_URL}${path}`, { ...options, headers });
-    } else {
-      throw new ApiError(401, 'Sessão expirada. Faça login novamente.');
-    }
-  }
-
-  if (res.status === 204) return undefined as any;
-
-  const data = await res.json();
-
-  if (!res.ok) {
-    throw new ApiError(res.status, data.message || 'Erro na requisição.');
-  }
-
-  return data as T;
-}
-
-export class ApiError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-    this.name = 'ApiError';
+    throw error;
   }
 }
 
-export const authApi = {
-  register: (name: string, email: string, password: string) =>
-    request<{ user: any; accessToken: string; refreshToken: string }>('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({ name, email, password }),
-    }),
+let refreshInProgress: Promise<StoredSession> | null = null;
 
-  login: (email: string, password: string) =>
-    request<{ user: any; accessToken: string; refreshToken: string }>('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    }),
+async function refreshSession(): Promise<StoredSession> {
+  if (!refreshInProgress) {
+    refreshInProgress = (async () => {
+      const current = await readSession();
+      if (!current) throw new ApiError("Sua sessão expirou. Entre novamente.", 401);
 
-  logout: async (refreshToken: string) => {
-    try {
-      await request('/auth/logout', {
-        method: 'POST',
-        body: JSON.stringify({ refreshToken }),
+      const response = await fetchApi("/api/v1/auth/refresh", {
+        method: "POST",
+        body: JSON.stringify({ refreshToken: current.refreshToken }),
       });
-    } catch {}
-  },
+      const refreshed = await parseResponse<
+        Pick<StoredSession, "user" | "accessToken" | "refreshToken"> & {
+          familyId?: string;
+        }
+      >(response);
+      const next = {
+        ...current,
+        ...refreshed,
+        familyId: refreshed.familyId ?? current.familyId,
+      };
+      await saveSession(next);
+      return next;
+    })().finally(() => {
+      refreshInProgress = null;
+    });
+  }
+  return refreshInProgress;
+}
 
-  me: () => request<{ id: string; name: string; email: string }>('/auth/me'),
+export async function publicRequest<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const response = await fetchApi(path, init);
+  return parseResponse<T>(response);
+}
 
-  updateProfile: (data: { name?: string; email?: string }) =>
-    request<{ id: string; name: string; email: string }>('/auth/profile', {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    }),
-};
+export async function apiRequest<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const session = await readSession();
+  const response = await fetchApi(path, init, session?.accessToken);
+  if (response.status !== 401 || !session) return parseResponse<T>(response);
 
-export const accountsApi = {
-  getAll: () => request<any[]>('/accounts'),
-  create: (data: { name: string; type: string; balance: number; color: string }) =>
-    request<any>('/accounts', { method: 'POST', body: JSON.stringify(data) }),
-  update: (id: string, data: any) =>
-    request<any>(`/accounts/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-  delete: (id: string) =>
-    request(`/accounts/${id}`, { method: 'DELETE' }),
-};
+  try {
+    const refreshed = await refreshSession();
+    const retry = await fetchApi(path, init, refreshed.accessToken);
+    if (retry.status === 401) {
+      throw new ApiError("Sua sessão expirou. Entre novamente.", 401);
+    }
+    return parseResponse<T>(retry);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      await expireSession();
+    }
+    throw error;
+  }
+}
 
-export const transactionsApi = {
-  getById: (params: { id: string }) => {
-    return request<any>(`/transactions/${params.id}`);
-  },
-  getAll: (params?: { month?: string }) => {
-    const query = params?.month ? `?month=${encodeURIComponent(params.month)}` : '';
-    return request<any[]>(`/transactions${query}`);
-  },
-  getMonths: (page: number = 1) =>
-    request<{ totalAmount: number; month: string }[]>(`/transactions/months?page=${page}`),
-  create: (data: any) =>
-    request<any>('/transactions', { method: 'POST', body: JSON.stringify(data) }),
-  update: (id: string, data: any) =>
-    request<any>(`/transactions/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-  delete: (id: string) =>
-    request(`/transactions/${id}`, { method: 'DELETE' }),
-  getChildren: (parentId: string) =>
-    request<any[]>(`/transactions/${parentId}/children`),
-  togglePause: (id: string, paused: boolean) =>
-    request<any>(`/transactions/${id}/pause`, { method: 'PUT', body: JSON.stringify({ paused }) }),
-  deleteRecurrence: (id: string) =>
-    request(`/transactions/${id}/recurrence`, { method: 'DELETE' }),
-};
+export async function authenticate(
+  endpoint: "/api/v1/auth/login" | "/api/v1/auth/register",
+  body: Record<string, string>,
+): Promise<Omit<StoredSession, "needsFamilySetup">> {
+  return publicRequest(endpoint, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
 
-export const transfersApi = {
-  create: (data: { fromAccountId: string; toAccountId: string; amount: number; description?: string }) =>
-    request('/transfers', { method: 'POST', body: JSON.stringify(data) }),
-};
+export async function affiliateWithFamily(code: string): Promise<void> {
+  const response = await apiRequest<{
+    data: { familyId: string; accessToken: string };
+  }>("/api/v1/family/affiliations", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
+  const current = await readSession();
+  if (!current) throw new ApiError("Entre novamente para vincular sua conta.", 401);
+  await saveSession({
+    ...current,
+    familyId: response.data.familyId,
+    accessToken: response.data.accessToken,
+    needsFamilySetup: false,
+  });
+}
 
-export const categoriesApi = {
-  getAll: () => request<any[]>('/categories'),
-  create: (data: { name: string; icon: string; type: string }) =>
-    request<any>('/categories', { method: 'POST', body: JSON.stringify(data) }),
-  update: (id: string, data: any) =>
-    request<any>(`/categories/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-  delete: (id: string) =>
-    request(`/categories/${id}`, { method: 'DELETE' }),
-};
+export async function createFamilyInvitation(): Promise<{
+  code: string;
+  expiresAt: string;
+}> {
+  const response = await apiRequest<{
+    data: { code: string; expiresAt: string };
+  }>("/api/v1/family/invitations", { method: "POST" });
+  return response.data;
+}
 
-export const investmentsApi = {
-  getAll: () => request<any[]>('/investments'),
-  create: (data: any) =>
-    request<any>('/investments', { method: 'POST', body: JSON.stringify(data) }),
-  update: (id: string, data: any) =>
-    request<any>(`/investments/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-  delete: (id: string) =>
-    request(`/investments/${id}`, { method: 'DELETE' }),
-};
+export async function restoreSession(): Promise<StoredSession | null> {
+  const current = await readSession();
+  if (!current) return null;
 
-export const goalsApi = {
-  getAll: () => request<any[]>('/goals'),
-  create: (data: any) =>
-    request<any>('/goals', { method: 'POST', body: JSON.stringify(data) }),
-  update: (id: string, data: any) =>
-    request<any>(`/goals/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-  delete: (id: string) =>
-    request(`/goals/${id}`, { method: 'DELETE' }),
-};
-
-export const pushTokenApi = {
-  register: (token: string) =>
-    request('/push-token', { method: 'POST', body: JSON.stringify({ token }) }),
-  remove: (token: string) =>
-    request('/push-token', { method: 'DELETE', body: JSON.stringify({ token }) }),
-};
-
-export const creditCardsApi = {
-  getAll: () => request<any[]>('/credit-cards'),
-  create: (data: any) =>
-    request<any>('/credit-cards', { method: 'POST', body: JSON.stringify(data) }),
-  update: (id: string, data: any) =>
-    request<any>(`/credit-cards/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-  delete: (id: string) =>
-    request(`/credit-cards/${id}`, { method: 'DELETE' }),
-  getInvoices: (cardId: string) =>
-    request<any[]>(`/credit-cards/${cardId}/invoices`),
-  payInvoice: (invoiceId: string, accountId: string) =>
-    request<any>(`/credit-cards/invoices/${invoiceId}/pay`, {
-      method: 'POST', body: JSON.stringify({ accountId }),
-    }),
-  unpayInvoice: (invoiceId: string) =>
-    request<any>(`/credit-cards/invoices/${invoiceId}/unpay`, { method: 'POST' }),
-};
-
-export const familyMembersApi = {
-  getAll: () => request<any[]>('/family-members'),
-  create: (data: { name: string }) =>
-    request<any>('/family-members', { method: 'POST', body: JSON.stringify(data) }),
-  update: (id: string, data: { name: string }) =>
-    request<any>(`/family-members/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-  delete: (id: string) =>
-    request(`/family-members/${id}`, { method: 'DELETE' }),
-};
-
-export const sharedAccountsApi = {
-  invite: (email: string, accountId: string) =>
-    request<any>('/shared-accounts', { method: 'POST', body: JSON.stringify({ email, accountId }) }),
-  listMyShares: () => request<any[]>('/shared-accounts'),
-  removeShare: (id: string) =>
-    request(`/shared-accounts/${id}`, { method: 'DELETE' }),
-  listSharedWithMe: () => request<any[]>('/shared-with-me'),
-  getSharedTransactions: (accountId: string) =>
-    request<any[]>(`/shared-with-me/${accountId}/transactions`),
-};
-
-export const insightsApi = {
-  get: () => request<any>('/insights'),
-};
+  try {
+    const response = await apiRequest<{
+      user: User;
+      familyId: string;
+    }>("/api/v1/auth/me");
+    const restored = { ...current, ...response };
+    await saveSession(restored);
+    return restored;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      await clearSession();
+      return null;
+    }
+    return current;
+  }
+}

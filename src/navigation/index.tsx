@@ -1,325 +1,166 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AppState, AppStateStatus, View, TouchableOpacity, Text, StyleSheet as NavStyles } from 'react-native';
-import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import PagerView from 'react-native-pager-view';
-import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from '@/theme/ThemeProvider';
-import { useAuthStore } from '@/store/useAuthStore';
-import { useFinanceStore } from '@/store/useFinanceStore';
-import { registerForPushNotifications } from '@/services/notifications';
-
-import LoginScreen from '@/screens/LoginScreen';
-import BiometricLockScreen from '@/screens/BiometricLockScreen';
-import DashboardScreen from '@/screens/DashboardScreen';
-import TransactionsScreen from '@/screens/TransactionsScreen';
-import AccountsScreen from '@/screens/AccountsScreen';
-import MoreScreen from '@/screens/MoreScreen';
-import ManageGoalsScreen from '@/screens/ManageGoalsScreen';
-import ManageCategoriesScreen from '@/screens/ManageCategoriesScreen';
-import ManageInvestmentsScreen from '@/screens/ManageInvestmentsScreen';
-import ProfileScreen from '@/screens/ProfileScreen';
-import TransactionFormScreen from '@/screens/TransactionFormScreen';
-import TransferScreen from '@/screens/TransferScreen';
-import ManageRecurrencesScreen from '@/screens/ManageRecurrencesScreen';
-import CreditCardsScreen from '@/screens/CreditCardsScreen';
-import CreditCardDetailScreen from '@/screens/CreditCardDetailScreen';
-import ManageFamilyMembersScreen from '@/screens/ManageFamilyMembersScreen';
-import SharedAccountsScreen from '@/screens/SharedAccountsScreen';
-import MonthsScreen from '@/screens/MonthsScreen';
-
-export type RootStackParamList = {
-  Login: undefined;
-  Main: undefined;
-  ManageGoals: undefined;
-  ManageCategories: undefined;
-  ManageInvestments: undefined;
-  ManageRecurrences: undefined;
-  ManageFamilyMembers: undefined;
-  SharedAccounts: undefined;
-  Profile: undefined;
-  TransactionForm: { transactionId?: string } | undefined;
-  Transfer: undefined;
-  CreditCards: undefined;
-  CreditCardDetail: { cardId: string };
-  Transactions: { month: string };
-};
-
-export type TabParamList = {
-  Dashboard: undefined;
-  Transactions: undefined;
-  Accounts: undefined;
-  More: undefined;
-};
+import React from "react";
+import { ActivityIndicator, View } from "react-native";
+import {
+  DarkTheme,
+  DefaultTheme,
+  NavigationContainer,
+} from "@react-navigation/native";
+import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAppColors } from "@/theme/colors";
+import { useSession } from "@/store/SessionProvider";
+import { MoreNavigator } from "./MoreNavigator";
+import { LoginScreen, RegisterScreen } from "@/screens/AuthScreens";
+import { CardsScreen } from "@/screens/CardsScreen";
+import { DashboardScreen } from "@/screens/DashboardScreen";
+import { FamilySetupScreen } from "@/screens/FamilySetupScreen";
+import { NewTransactionScreen } from "@/screens/NewTransactionScreen";
+import { TransactionsScreen } from "@/screens/TransactionsScreen";
+import type { MainTabParamList, RootStackParamList } from "./types";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+const Tabs = createBottomTabNavigator<MainTabParamList>();
 
-const tabs = 	[
-		{ key: "Dashboard", label: "Início", icon: "grid-outline" as const },
-		{
-			key: "Transactions",
-			label: "Transações",
-			icon: "swap-horizontal-outline" as const,
-		},
-		{ key: "Accounts", label: "Contas", icon: "wallet-outline" as const },
-		{ key: "More", label: "Mais", icon: "menu-outline" as const },
-	];
+const tabIcons = {
+  Home: "home-outline",
+  Transactions: "receipt-text-outline",
+  AddTransaction: "plus",
+  Cards: "credit-card-outline",
+  More: "view-grid-outline",
+} as const;
 
-const tabScreens = [DashboardScreen, MonthsScreen, AccountsScreen, MoreScreen];
-
-const TabNavigator = () => {
-  const { colors } = useTheme();
+function MainTabs() {
+  const colors = useAppColors();
   const insets = useSafeAreaInsets();
-  const pagerRef = useRef<PagerView>(null);
-  const [activeTab, setActiveTab] = useState(0);
-
-  const onPageSelected = (e: any) => {
-    setActiveTab(e.nativeEvent.position);
-  };
-
-  const goToPage = (index: number) => {
-    pagerRef.current?.setPage(index);
-    setActiveTab(index);
-  };
-
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <PagerView
-        ref={pagerRef}
-        style={{ flex: 1 }}
-        initialPage={0}
-        onPageSelected={onPageSelected}
-      >
-        {tabScreens.map((Screen, index) => (
-          <View key={tabs[index].key} style={{ flex: 1 }}>
-            <Screen />
+    <Tabs.Navigator
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        animation: "shift",
+        transitionSpec: {
+          animation: "spring",
+          config: { stiffness: 180, damping: 24, mass: 0.8 },
+        },
+        tabBarActiveTintColor: colors.action,
+        tabBarInactiveTintColor: colors.muted,
+        tabBarStyle: {
+          height: 64 + insets.bottom,
+          paddingTop: 8,
+          paddingBottom: Math.max(insets.bottom, 6),
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
+        },
+        tabBarLabelStyle: { fontSize: 10, fontWeight: "500" },
+        tabBarIcon: ({ color, size, focused }) => (
+          <View
+            style={
+              route.name === "AddTransaction"
+                ? {
+                    width: 48,
+                    height: 48,
+                    borderRadius: 999,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: colors.action,
+                    borderWidth: 4,
+                    borderColor: colors.background,
+                    marginTop: -22,
+                  }
+                : undefined
+            }
+          >
+            <MaterialCommunityIcons
+              name={tabIcons[route.name]}
+              size={route.name === "AddTransaction" ? 22 : size}
+              color={
+                route.name === "AddTransaction"
+                  ? colors.onAction
+                  : focused
+                    ? colors.action
+                    : color
+              }
+            />
           </View>
-        ))}
-      </PagerView>
-
-      {/* Custom Tab Bar */}
-      <View
-        style={[
-          tabBarStyles.container,
-          {
-            backgroundColor: colors.tabBarBg,
-            borderTopColor: colors.tabBarBorder,
-            paddingBottom: Math.max(insets.bottom, 8),
-          },
-        ]}
-      >
-        {tabs.map((tab, index) => {
-          const isActive = activeTab === index;
-          return (
-            <TouchableOpacity
-              key={tab.key}
-              onPress={() => goToPage(index)}
-              style={tabBarStyles.tab}
-              activeOpacity={0.7}
-            >
-              <Ionicons
-                name={tab.icon as any}
-                size={22}
-                color={isActive ? colors.primary : colors.textMuted}
-              />
-              <Text
-                style={[
-                  tabBarStyles.label,
-                  { color: isActive ? colors.primary : colors.textMuted },
-                  isActive && tabBarStyles.labelActive,
-                ]}
-              >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-    </View>
+        ),
+      })}
+    >
+      <Tabs.Screen name="Home" component={DashboardScreen} options={{ title: "Início" }} />
+      <Tabs.Screen
+        name="Transactions"
+        component={TransactionsScreen}
+        options={{ title: "Lançamentos" }}
+      />
+      <Tabs.Screen
+        name="AddTransaction"
+        component={NewTransactionScreen}
+        options={{ title: "Adicionar" }}
+      />
+      <Tabs.Screen name="Cards" component={CardsScreen} options={{ title: "Cartões" }} />
+      <Tabs.Screen name="More" component={MoreNavigator} options={{ title: "Mais" }} />
+    </Tabs.Navigator>
   );
-};
+}
 
-const tabBarStyles = NavStyles.create({
-  container: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    paddingTop: 4,
-  },
-  tab: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 4,
-  },
-  label: {
-    fontSize: 11,
-    marginTop: 2,
-  },
-  labelActive: {
-    fontWeight: '600',
-  },
-});
-
-const AppNavigation = () => {
-  const { colors, dark } = useTheme();
-  const {
-    isAuthenticated,
-    biometricEnabled,
-    biometricLocked,
-    checkSession,
-    lockApp,
-    handleReturnFromBackground,
-    restoreSession,
-  } = useAuthStore();
-  const { fetchAll, reset } = useFinanceStore();
-  const appStateRef = useRef<AppStateStatus>(AppState.currentState);
-
-  useEffect(() => {
-    restoreSession();
-  }, []);
-
-  useEffect(() => {
-    checkSession();
-  }, []);
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      fetchAll();
-      registerForPushNotifications();
-    } else {
-      reset();
-    }
-  }, [isAuthenticated]);
-
-  useEffect(() => {
-    const handleAppState = (nextState: AppStateStatus) => {
-      const prev = appStateRef.current;
-      appStateRef.current = nextState;
-
-      if (nextState === 'active' && (prev === 'background' || prev === 'inactive')) {
-        const valid = checkSession();
-        if (!valid) return;
-        handleReturnFromBackground();
-      } else if (nextState === 'background' || nextState === 'inactive') {
-        lockApp();
-      }
-    };
-
-    const subscription = AppState.addEventListener('change', handleAppState);
-    return () => subscription.remove();
-  }, []);
-
-  const navTheme = {
-    ...(dark ? DarkTheme : DefaultTheme),
+export default function AppNavigation() {
+  const colors = useAppColors();
+  const { user, isLoading, needsFamilySetup } = useSession();
+  const baseTheme =
+    colors.background === "#101D2C" ? DarkTheme : DefaultTheme;
+  const theme = {
+    ...baseTheme,
     colors: {
-      ...(dark ? DarkTheme : DefaultTheme).colors,
-      primary: colors.primary,
+      ...baseTheme.colors,
       background: colors.background,
       card: colors.surface,
       text: colors.text,
-      border: colors.surfaceBorder,
+      border: colors.border,
+      primary: colors.action,
     },
   };
 
-  const showBiometricLock = isAuthenticated && biometricEnabled && biometricLocked;
-  const showLogin = !isAuthenticated;
+  if (isLoading) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: colors.background,
+        }}
+      >
+        <ActivityIndicator size="large" color={colors.action} />
+      </View>
+    );
+  }
 
   return (
-    <NavigationContainer theme={navTheme}>
+    <NavigationContainer theme={theme}>
       <Stack.Navigator
+        key={
+          user
+            ? needsFamilySetup
+              ? "family-setup"
+              : "authenticated"
+            : "unauthenticated"
+        }
         screenOptions={{
-          headerStyle: { backgroundColor: colors.background },
-          headerTintColor: colors.text,
-          headerShadowVisible: false,
+          headerShown: false,
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        {showLogin ? (
-          <Stack.Screen
-            name="Login"
-            component={LoginScreen}
-            options={{ headerShown: false }}
-          />
-        ) : (
+        {!user ? (
           <>
-            <Stack.Screen
-              name="Main"
-              component={TabNavigator}
-              options={{ headerShown: false }}
-            />
-            <Stack.Screen
-              name="Transactions"
-              component={TransactionsScreen}
-              options={{ title: 'Transações' }}
-            />
-            <Stack.Screen
-              name="ManageGoals"
-              component={ManageGoalsScreen}
-              options={{ title: 'Gerenciar Metas' }}
-            />
-            <Stack.Screen
-              name="ManageCategories"
-              component={ManageCategoriesScreen}
-              options={{ title: 'Gerenciar Categorias' }}
-            />
-            <Stack.Screen
-              name="ManageInvestments"
-              component={ManageInvestmentsScreen}
-              options={{ title: 'Gerenciar Investimentos' }}
-            />
-            <Stack.Screen
-              name="ManageRecurrences"
-              component={ManageRecurrencesScreen}
-              options={{ title: 'Recorrências' }}
-            />
-            <Stack.Screen
-              name="Profile"
-              component={ProfileScreen}
-              options={{ title: 'Perfil' }}
-            />
-            <Stack.Screen
-              name="TransactionForm"
-              component={TransactionFormScreen}
-              options={{ title: 'Nova Transação', presentation: 'modal' }}
-            />
-            <Stack.Screen
-              name="Transfer"
-              component={TransferScreen}
-              options={{ title: 'Transferência', presentation: 'modal' }}
-            />
-            <Stack.Screen
-              name="CreditCards"
-              component={CreditCardsScreen}
-              options={{ title: 'Cartões de Crédito' }}
-            />
-            <Stack.Screen
-              name="CreditCardDetail"
-              component={CreditCardDetailScreen}
-              options={{ title: 'Detalhes do Cartão' }}
-            />
-            <Stack.Screen
-              name="ManageFamilyMembers"
-              component={ManageFamilyMembersScreen}
-              options={{ title: 'Membros da Família' }}
-            />
-            <Stack.Screen
-              name="SharedAccounts"
-              component={SharedAccountsScreen}
-              options={{ title: 'Contas Compartilhadas' }}
-            />
+            <Stack.Screen name="Login" component={LoginScreen} />
+            <Stack.Screen name="Register" component={RegisterScreen} />
           </>
+        ) : needsFamilySetup ? (
+          <Stack.Screen name="FamilySetup" component={FamilySetupScreen} />
+        ) : (
+          <Stack.Screen name="Main" component={MainTabs} />
         )}
       </Stack.Navigator>
-
-      {/* Biometric lock overlay — mantém navegação montada por baixo */}
-      {showBiometricLock && (
-        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 100 }}>
-          <BiometricLockScreen />
-        </View>
-      )}
     </NavigationContainer>
   );
-};
-
-export default AppNavigation;
+}
