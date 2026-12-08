@@ -11,5 +11,5 @@ permissions:
 
 jobs:
   deploy:
-    uses: dhomini-pereira/infrastructure/expo/deploy-app.yaml@master
+    uses: dhomini-pereira/infrastructure/.github/workflows/expo-deploy-app.yaml@master
     secrets: inherit
