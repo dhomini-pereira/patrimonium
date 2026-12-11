@@ -4,7 +4,7 @@ import * as SecureStore from "expo-secure-store";
 const SESSION_KEY = "patrimonium-session";
 const configuredApiUrl =
   process.env.EXPO_PUBLIC_API_URL ?? Constants.expoConfig?.extra?.apiUrl;
-const defaultApiUrl = "https://patrimonium-api.vercel.app";
+const defaultApiUrl = "http://192.168.1.75:3333";
 const API_URL = (configuredApiUrl || defaultApiUrl).replace(/\/+$/, "");
 
 export function getSocketUrl(): string {

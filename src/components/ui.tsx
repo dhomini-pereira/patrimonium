@@ -2,7 +2,6 @@ import React from "react";
 import {
   ActivityIndicator,
   Alert,
-  PanResponder,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -23,15 +22,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAppColors } from "@/theme/colors";
 import { useTheme } from "@/theme/ThemeProvider";
-import type { MainTabParamList } from "@/navigation/types";
-
-const mainTabOrder: ReadonlyArray<keyof MainTabParamList> = [
-  "Home",
-  "Transactions",
-  "AddTransaction",
-  "Cards",
-  "More",
-];
 
 export function Screen({
   children,
@@ -44,47 +34,12 @@ export function Screen({
   onRefresh?: () => void;
 }>) {
   const colors = useAppColors();
-  const navigation = useNavigation<NavigationProp<MainTabParamList>>();
-  const swipeResponder = React.useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_event, gesture) => {
-          const currentState = navigation.getState();
-          const tabNavigation =
-            currentState.type === "tab"
-              ? navigation
-              : navigation.getParent<NavigationProp<ParamListBase>>();
-          return (
-            tabNavigation?.getState().type === "tab" &&
-            Math.abs(gesture.dx) > 24 &&
-            Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.25
-          );
-        },
-        onPanResponderRelease: (_event, gesture) => {
-          if (Math.abs(gesture.dx) < 70) return;
-          const currentState = navigation.getState();
-          const tabNavigation =
-            currentState.type === "tab"
-              ? navigation
-              : navigation.getParent<NavigationProp<MainTabParamList>>();
-          if (!tabNavigation || tabNavigation.getState().type !== "tab") return;
-          const activeRoute = tabNavigation
-            .getState()
-            .routes[tabNavigation.getState().index]?.name;
-          const activeIndex = mainTabOrder.indexOf(
-            activeRoute as keyof MainTabParamList,
-          );
-          const nextIndex = activeIndex + (gesture.dx < 0 ? 1 : -1);
-          const nextRoute = mainTabOrder[nextIndex];
-          if (nextRoute) tabNavigation.navigate(nextRoute);
-        },
-      }),
-    [navigation],
-  );
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+    <SafeAreaView
+      edges={["top", "left", "right"]}
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+    >
       <ScrollView
-        {...swipeResponder.panHandlers}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           onRefresh ? (
@@ -116,7 +71,9 @@ export function BrandHeader({ subtitle }: { subtitle?: string }) {
         />
       </View>
       <View>
-        <Text style={[styles.brandTitle, { color: colors.text }]}>Patrimonium</Text>
+        <Text style={[styles.brandTitle, { color: colors.text }]}>
+          Patrimonium
+        </Text>
         <Text style={[styles.brandSubtitle, { color: colors.muted }]}>
           {subtitle ?? "Seu patrimônio, sob controle."}
         </Text>
@@ -174,7 +131,9 @@ export function PageTitle({
     <View style={styles.pageTitle}>
       <Text style={[styles.headline, { color: colors.text }]}>{title}</Text>
       {subtitle ? (
-        <Text style={[styles.subtitle, { color: colors.muted }]}>{subtitle}</Text>
+        <Text style={[styles.subtitle, { color: colors.muted }]}>
+          {subtitle}
+        </Text>
       ) : null}
     </View>
   );
@@ -207,7 +166,11 @@ export function BackPageTitle({
           borderColor: colors.border,
         }}
       >
-        <MaterialCommunityIcons name="arrow-left" size={19} color={colors.text} />
+        <MaterialCommunityIcons
+          name="arrow-left"
+          size={19}
+          color={colors.text}
+        />
       </Pressable>
       <PageTitle title={title} subtitle={subtitle} />
     </View>
@@ -254,7 +217,9 @@ export function Field({
         ]}
       />
       {error ? (
-        <Text style={[styles.fieldError, { color: colors.error }]}>{error}</Text>
+        <Text style={[styles.fieldError, { color: colors.error }]}>
+          {error}
+        </Text>
       ) : null}
     </View>
   );
@@ -311,13 +276,17 @@ export function PrimaryButton({
       style={({ pressed }) => [
         styles.button,
         {
-          backgroundColor: isSecondary ? colors.primaryContainer : colors.action,
+          backgroundColor: isSecondary
+            ? colors.primaryContainer
+            : colors.action,
           opacity: pressed || disabled ? 0.78 : 1,
         },
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={isSecondary ? colors.primary : colors.onAction} />
+        <ActivityIndicator
+          color={isSecondary ? colors.primary : colors.onAction}
+        />
       ) : (
         <View style={styles.buttonContent}>
           {icon ? (
@@ -348,7 +317,11 @@ export function ErrorBanner({ message }: { message: string }) {
       accessibilityRole="alert"
       style={[styles.errorBanner, { backgroundColor: colors.errorContainer }]}
     >
-      <MaterialCommunityIcons name="alert-circle-outline" size={18} color={colors.error} />
+      <MaterialCommunityIcons
+        name="alert-circle-outline"
+        size={18}
+        color={colors.error}
+      />
       <Text style={[styles.errorText, { color: colors.error }]}>{message}</Text>
     </View>
   );
@@ -369,7 +342,9 @@ export function SectionHeading({
       <Text style={[styles.sectionTitle, { color: colors.text }]}>{title}</Text>
       {action && onAction ? (
         <Pressable onPress={onAction} accessibilityRole="button">
-          <Text style={[styles.actionText, { color: colors.action }]}>{action}</Text>
+          <Text style={[styles.actionText, { color: colors.action }]}>
+            {action}
+          </Text>
         </Pressable>
       ) : null}
     </View>
@@ -378,9 +353,21 @@ export function SectionHeading({
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  screenContent: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 28, gap: 20 },
+  screenContent: {
+    flexGrow: 1,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 28,
+    gap: 20,
+  },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  brandMark: { width: 40, height: 40, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  brandMark: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   brandTitle: { fontSize: 18, fontWeight: "600" },
   brandSubtitle: { fontSize: 12, marginTop: 2 },
   pageTitle: { gap: 4 },
@@ -389,14 +376,41 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 12, padding: 16, gap: 12 },
   field: { gap: 6 },
   label: { fontSize: 12, lineHeight: 16, fontWeight: "600" },
-  input: { height: 46, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 14 },
+  input: {
+    height: 46,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    fontSize: 14,
+  },
   fieldError: { fontSize: 12 },
-  button: { minHeight: 46, borderRadius: 8, paddingHorizontal: 16, alignItems: "center", justifyContent: "center" },
-  buttonContent: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  button: {
+    minHeight: 46,
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  buttonContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
   buttonText: { fontSize: 14, lineHeight: 20, fontWeight: "600" },
-  errorBanner: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 8, padding: 12 },
+  errorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 8,
+    padding: 12,
+  },
   errorText: { flex: 1, fontSize: 12, lineHeight: 17 },
-  sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  sectionHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
   sectionTitle: { fontSize: 18, lineHeight: 24, fontWeight: "600" },
   actionText: { fontSize: 13, fontWeight: "600" },
 });

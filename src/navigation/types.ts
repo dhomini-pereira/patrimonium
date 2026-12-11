@@ -5,13 +5,13 @@ export type RootStackParamList = {
   Login: undefined;
   Register: undefined;
   FamilySetup: undefined;
+  AddTransaction: undefined;
   Main: undefined;
 };
 
 export type MainTabParamList = {
   Home: undefined;
   Transactions: undefined;
-  AddTransaction: undefined;
   Cards: undefined;
   More: undefined;
 };
